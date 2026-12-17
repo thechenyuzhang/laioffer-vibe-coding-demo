@@ -49,3 +49,12 @@ next-env.d.ts
 # prisma
 *.db
 *.db-journal
+
+# Local development files
+node_modules/
+.eslintcache
+.next/
+.env.*
+!.env.example
+!.env.sample
+/README.md.bak

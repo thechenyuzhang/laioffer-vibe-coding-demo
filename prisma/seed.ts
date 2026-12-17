@@ -5,13 +5,19 @@ import { hashSync } from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  const customerPassword = process.env.SEED_CUSTOMER_PASSWORD;
+  if (!adminPassword?.trim() || !customerPassword?.trim() || adminPassword === customerPassword) {
+    throw new Error("Set separate SEED_ADMIN_PASSWORD and SEED_CUSTOMER_PASSWORD values.");
+  }
+
   // Create admin user
   await prisma.user.upsert({
     where: { username: "admin" },
     update: {},
     create: {
       username: "admin",
-      password: hashSync("admin123", 10),
+      password: hashSync(adminPassword, 10),
       role: "admin",
     },
   });
@@ -22,7 +28,7 @@ async function main() {
     update: {},
     create: {
       username: "customer",
-      password: hashSync("customer123", 10),
+      password: hashSync(customerPassword, 10),
       role: "customer",
     },
   });
@@ -70,7 +76,10 @@ async function main() {
   ];
 
   for (const item of items) {
-    await prisma.menuItem.create({ data: item });
+    const existing = await prisma.menuItem.findFirst({
+      where: { name: item.name, categoryId: item.categoryId },
+    });
+    if (!existing) await prisma.menuItem.create({ data: item });
   }
 
   console.log("Seed data created successfully!");

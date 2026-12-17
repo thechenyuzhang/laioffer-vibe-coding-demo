@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseOrderInput } from "@/lib/order-input";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 
@@ -38,40 +39,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "未授权" }, { status: 401 });
   }
 
-  const { items, note } = await request.json();
-
-  if (!items || items.length === 0) {
-    return NextResponse.json({ error: "订单不能为空" }, { status: 400 });
+  const input = parseOrderInput(await request.json().catch(() => null));
+  if (!input) {
+    return NextResponse.json({ error: "请检查订单内容和数量" }, { status: 400 });
   }
 
-  // Fetch menu items to get current prices
-  const menuItemIds = items.map((i: { menuItemId: string }) => i.menuItemId);
+  const { items, note } = input;
   const menuItems = await prisma.menuItem.findMany({
-    where: { id: { in: menuItemIds } },
+    where: { id: { in: items.map((item) => item.menuItemId) }, available: true },
   });
-
   const menuItemMap = new Map(menuItems.map((mi) => [mi.id, mi]));
 
+  const orderItems = [];
   let total = 0;
-  const orderItems = items.map(
-    (item: { menuItemId: string; quantity: number }) => {
-      const menuItem = menuItemMap.get(item.menuItemId);
-      if (!menuItem) throw new Error(`菜品不存在: ${item.menuItemId}`);
-      const price = menuItem.price;
-      total += price * item.quantity;
-      return {
-        menuItemId: item.menuItemId,
-        quantity: item.quantity,
-        price,
-      };
+  for (const item of items) {
+    const menuItem = menuItemMap.get(item.menuItemId);
+    if (!menuItem) {
+      return NextResponse.json({ error: "部分菜品已下架，请更新购物车" }, { status: 409 });
     }
-  );
+    total += menuItem.price * item.quantity;
+    orderItems.push({ ...item, price: menuItem.price });
+  }
 
   const order = await prisma.order.create({
     data: {
       userId: session.userId,
       total,
-      note: note || "",
+      note,
       items: { create: orderItems },
     },
     include: {

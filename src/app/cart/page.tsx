@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/auth-context";
 import { useCart } from "@/contexts/cart-context";
@@ -10,19 +10,23 @@ import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
 
 export default function CartPage() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const { items, updateQuantity, removeItem, clearCart, total } = useCart();
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
 
-  if (!user) {
-    router.push("/login");
-    return null;
-  }
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!loading && !user) router.replace("/login");
+  }, [loading, user, router]);
+
+  if (loading || !user) return null;
 
   const handleSubmitOrder = async () => {
-    if (items.length === 0) return;
+    if (submitting || items.length === 0) return;
+    setError("");
     setSubmitting(true);
     try {
       const res = await fetch("/api/orders", {
@@ -36,10 +40,15 @@ export default function CartPage() {
           note,
         }),
       });
-      if (res.ok) {
-        clearCart();
-        router.push("/orders");
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(typeof data?.error === "string" ? data.error : "提交失败，请检查订单");
+        return;
       }
+      clearCart();
+      router.push("/orders");
+    } catch {
+      setError("连接中断，请先确认订单是否已提交");
     } finally {
       setSubmitting(false);
     }
@@ -122,6 +131,7 @@ export default function CartPage() {
         </CardContent>
       </Card>
 
+      {error && <p role="alert" className="mt-4 text-red-600">{error}</p>}
       <div className="mt-6 flex items-center justify-between">
         <div>
           <span className="text-gray-500">合计：</span>
